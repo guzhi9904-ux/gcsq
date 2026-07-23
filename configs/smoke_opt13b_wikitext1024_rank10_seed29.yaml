@@ -1,0 +1,44 @@
+run:
+  name: opt13b_wikitext1024_rank10_seed29
+  evidence_level: smoke
+  seed: 29
+  output_root: gcsq_experiments/results
+
+model:
+  id: PTQ/RTN/assets/models/opt-1.3b
+  local_files_only: true
+  device: cuda
+  dtype: float16
+
+calibration:
+  source: text_file
+  path: RCD/assets/wikitext2_train.txt
+  chunk_chars: 1200
+  max_prompts: 32
+  max_length: 96
+  max_hidden_tokens: 1024
+  eval_tokens: 24
+
+subspaces:
+  rank_ratios: [0.01, 0.02, 0.05, 0.10, 0.20]
+  stability_rank_ratio: 0.10
+  lm_head_max_rows: 16384
+  gram_chunk_rows: 2048
+  fisher_top_tokens: 16
+  fisher_samples_per_token: 1
+  margin_competitors: 2
+
+perturbation:
+  rank_ratio: 0.10
+  relative_norm: 0.01
+  repeats: 2
+
+evaluation:
+  logit_chunk_tokens: 4
+  methods:
+    - lm_svd
+    - centered_lm_svd
+    - activation_pca
+    - model_fisher
+    - token_margin
+    - random
