@@ -2,9 +2,14 @@
 set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-python_bin="${PYTHON_BIN:-python}"
+
+if [[ "${CONDA_DEFAULT_ENV:-}" != "gcsq" ]]; then
+  echo "Expected the Conda environment 'gcsq' to be active."
+  echo "Run: conda activate gcsq"
+  exit 2
+fi
 
 cd "${project_root}"
-"${python_bin}" scripts/preflight.py
-"${python_bin}" -m unittest discover -s tests -v
-"${python_bin}" src/run_subspace_probe.py --config configs/pilot_qwen25_7b_instruct.yaml
+python scripts/preflight.py
+python -m unittest discover -s tests -v
+python src/run_subspace_probe.py --config configs/pilot_qwen25_7b_instruct.yaml
