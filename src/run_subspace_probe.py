@@ -691,6 +691,7 @@ def main() -> None:
         "environment": {
             "python": sys.version,
             "platform": platform.platform(),
+            "conda_environment": os.environ.get("CONDA_DEFAULT_ENV"),
             "torch": torch.__version__,
             "transformers": __import__("transformers").__version__,
             "cuda_available": torch.cuda.is_available(),
