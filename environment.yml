@@ -1,0 +1,15 @@
+name: gcsq
+
+channels:
+  - conda-forge
+
+dependencies:
+  - python=3.11
+  - pip>=23
+  - pip:
+      - accelerate>=0.30
+      - datasets>=2.19
+      - huggingface_hub>=0.24
+      - PyYAML>=6.0
+      - safetensors>=0.4
+      - transformers>=4.45,<5
