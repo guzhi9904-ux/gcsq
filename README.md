@@ -23,11 +23,16 @@ that result persists at the target scale.
 ## Quick start on a Linux server
 
 ```bash
-python -m pip install -r requirements.txt
+bash scripts/create_conda_env.sh
+conda activate gcsq
 bash scripts/download_qwen25_7b.sh
 python scripts/prepare_wikitext.py
 bash scripts/run_qwen25_7b.sh
 ```
+
+The server profile is Python 3.11, PyTorch 2.8.0, and CUDA 12.6. The lightweight
+`environment.yml` creates the Python environment and project dependencies; the
+setup script then installs the matching official `cu126` PyTorch wheel.
 
 The default layout expects:
 
