@@ -20,23 +20,43 @@ gcsq/
 Model weights, generated calibration text, and raw results are intentionally
 excluded by `.gitignore`.
 
-## Environment
+## Conda environment
 
-Use Python 3.10 or 3.11. Install a CUDA-compatible PyTorch build first, then:
+Create and activate the checked environment:
 
 ```bash
-python -m pip install -r requirements.txt
+bash scripts/create_conda_env.sh
+conda activate gcsq
 ```
 
-Check the environment:
+Equivalent manual commands:
 
 ```bash
-python -c "import torch; print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+conda env create --file environment.yml
+conda run --name gcsq python -m pip install \
+  torch==2.8.0 \
+  --index-url https://download.pytorch.org/whl/cu126
+conda activate gcsq
+```
+
+The target server image is Ubuntu 22.04 with Python 3.11, PyTorch 2.8.0,
+CUDA 12.6, cuDNN 9, and an RTX 4090 24 GB GPU. `environment.yml` creates only
+the lightweight Conda environment and project dependencies. The setup script
+then installs the matching official PyTorch wheel.
+
+Nothing is downloaded merely by cloning the repository. Downloads start only
+when the environment setup or model/data scripts are explicitly executed.
+
+Verify that the activated environment sees the GPU:
+
+```bash
+python -c "import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 ```
 
 The default configuration loads the full model in BF16 on one GPU. A GPU with
 24 GB or more memory is recommended. The current runner does not yet implement
-multi-GPU `device_map` or CPU offload.
+multi-GPU `device_map` or CPU offload. The experiment output records the active
+Conda environment name.
 
 ## Download the model
 
