@@ -7,6 +7,10 @@ group-wise RTN W4A16 probe. The latter tests whether token-local Fisher and
 logit-boundary risk predict actual quantization damage better than hidden MSE,
 activation PCA, and a global Fisher approximation.
 
+The next actionability stage uses calibration-only scores to choose among
+equal-cost clipping-based W4 candidates, then evaluates the frozen choice on
+non-overlapping held-out text.
+
 ## Current evidence
 
 The globally fixed-projector hypothesis is a smoke-level NO-GO on OPT-125M
@@ -20,6 +24,7 @@ that result persists at the target scale.
 - `configs/pilot_qwen25_7b_instruct.yaml`: target pilot configuration.
 - `src/run_subspace_probe.py`: subspace spectroscopy runner.
 - `src/run_rtn_boundary_probe.py`: one-block-at-a-time real RTN W4 mechanism probe.
+- `src/run_candidate_selection.py`: calibration-to-test W4 candidate selector.
 - `tests/test_probe_math.py`: mathematical and implementation checks.
 
 ## Quick start on a Linux server
@@ -36,6 +41,13 @@ After the subspace pilot, run the real-W4 mechanism gate:
 
 ```bash
 bash scripts/run_rtn_boundary_qwen25_7b.sh 2>&1 | tee rtn_boundary_qwen7b.log
+```
+
+If that mechanism gate passes, run:
+
+```bash
+bash scripts/run_candidate_selection_qwen25_7b.sh 2>&1 \
+  | tee candidate_selection_qwen7b.log
 ```
 
 The server profile is Python 3.11, PyTorch 2.8.0, and CUDA 12.6. The lightweight
@@ -86,3 +98,20 @@ For the induced final-hidden error it measures:
 The runner writes `results.json`, optional per-token scores, and `summary.md`.
 Its GO/NO-GO decision is a mechanism gate only; it does not claim that RTN is a
 new quantizer or that downstream generation has improved.
+
+## What the candidate-selection probe computes
+
+For blocks 0, 14, and 27, it constructs seven equal-format W4 candidates with
+clipping ratios from 0.70 to 1.00. It selects one candidate per block using only
+calibration scores:
+
+- weight, hidden, or logit MSE;
+- calibration-global and exact token-local Fisher;
+- mean or top-10% one-sided boundary risk;
+- a normalized Fisher plus tail-boundary objective.
+
+The selected candidate is then evaluated on disjoint test prompt chunks. A
+held-out oracle is reported only to measure candidate-family headroom and is
+never used as a deployable selector. This stage tests whether boundary
+information is actionable; it is not yet the final efficient trajectory-aware
+quantizer.

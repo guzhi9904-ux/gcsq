@@ -126,6 +126,26 @@ Spearman correlation over hidden MSE by at least 0.15 and token-flip AUROC over
 the global Fisher predictor by at least 0.10 on all three pre-registered
 early/middle/final blocks.
 
+### Stage 2B - prospective W4 candidate selection
+
+The mechanism score must next make a calibration-only choice that generalizes
+to non-overlapping test data. For each early/middle/final block, construct
+equal-cost symmetric RTN W4 candidates with clipping ratios
+`[0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00]`.
+
+Compare selectors based on weight/hidden/logit MSE, exact local Fisher, mean
+one-sided boundary risk, top-10% boundary CVaR, and normalized
+Fisher-plus-boundary risk. The primary selector and its weights are registered
+before test evaluation. Report a held-out oracle only to quantify candidate
+headroom.
+
+Proceed to a layer-local scale/rounding optimizer only if the primary selector:
+
+- reduces held-out token flips by at least 15% relative to clip-ratio-1 RTN;
+- increases held-out KL by no more than 2%;
+- beats hidden-MSE and local-Fisher candidate selection on flip rate;
+- passes on at least two of the three registered blocks.
+
 ### Stage 3 — matched-budget quantization
 
 The primary comparison must count:

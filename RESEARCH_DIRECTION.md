@@ -97,3 +97,21 @@ This claim requires real all-layer W4 results, strong curvature-aware baselines,
 held-out calibration distributions, autoregressive first-divergence metrics,
 and downstream generation tasks. The present runner is only the mechanism gate
 that decides whether implementing that method is justified.
+
+## Actionability bridge
+
+Before implementing layer-local boundary gradients, the candidate-selection
+probe tests whether the objective can make a prospective decision at all. It
+constructs equal-cost clipping-based W4 candidates, scores them on calibration
+data, freezes the selected ratio, and evaluates it on disjoint test data.
+
+The primary registered selector combines normalized exact-local-Fisher and
+top-10% one-sided boundary risk. It must reduce held-out flips relative to
+standard RTN without materially increasing KL, and it must beat hidden-MSE and
+local-Fisher candidate selection on at least two of three blocks. The held-out
+oracle distinguishes insufficient candidate headroom from selector failure.
+
+Clipping selection is not the proposed paper method. A successful actionability
+gate only justifies replacing full candidate forwards with a layer-local
+gradient surrogate and expanding the search variables to per-linear scale and
+rounding.

@@ -69,11 +69,14 @@ def rtn_quantize_weight(
     weight: torch.Tensor,
     bits: int,
     group_size: int,
+    clip_ratio: float = 1.0,
 ) -> tuple[torch.Tensor, dict[str, float | int]]:
     if bits < 2 or bits > 8:
         raise ValueError("RTN bits must be between 2 and 8.")
     if group_size <= 0:
         raise ValueError("group_size must be positive.")
+    if not 0 < clip_ratio <= 1:
+        raise ValueError("clip_ratio must be within (0, 1].")
     if weight.ndim != 2:
         raise ValueError(f"Expected a matrix weight, got shape {tuple(weight.shape)}.")
 
@@ -91,8 +94,10 @@ def rtn_quantize_weight(
         source = weight[:, start:stop].float()
         absmax = source.abs().amax(dim=1, keepdim=True)
         zero_scale_groups += int(absmax.eq(0).sum().item())
-        scale = (absmax / qmax).clamp_min(torch.finfo(torch.float32).tiny)
-        integers = torch.round(source / scale).clamp(qmin, qmax)
+        clip_threshold = absmax * clip_ratio
+        scale = (clip_threshold / qmax).clamp_min(torch.finfo(torch.float32).tiny)
+        clipped_source = source.clamp(-clip_threshold, clip_threshold)
+        integers = torch.round(clipped_source / scale).clamp(qmin, qmax)
         dequantized = integers * scale
         quantized[:, start:stop].copy_(dequantized.to(weight.dtype))
         error = dequantized - source
@@ -103,6 +108,7 @@ def rtn_quantize_weight(
     return quantized, {
         "bits": bits,
         "group_size": group_size,
+        "clip_ratio": clip_ratio,
         "qmin": qmin,
         "qmax": qmax,
         "groups": group_count,
@@ -118,6 +124,7 @@ def temporarily_quantized_block(
     bits: int,
     group_size: int,
     module_name_filters: list[str],
+    clip_ratio: float = 1.0,
 ) -> Iterator[dict[str, Any]]:
     originals: list[tuple[torch.nn.Linear, torch.Tensor]] = []
     module_reports: dict[str, Any] = {}
@@ -129,7 +136,12 @@ def temporarily_quantized_block(
                 if module_name_filters and not any(pattern in name for pattern in module_name_filters):
                     continue
                 original = module.weight.detach().clone()
-                quantized, report = rtn_quantize_weight(original, bits=bits, group_size=group_size)
+                quantized, report = rtn_quantize_weight(
+                    original,
+                    bits=bits,
+                    group_size=group_size,
+                    clip_ratio=clip_ratio,
+                )
                 module.weight.copy_(quantized)
                 originals.append((module, original))
                 module_reports[name] = {
@@ -240,6 +252,7 @@ def error_risk_metrics(
         "top1_top2_squared",
         "topk_adverse",
         "topk_squared",
+        "topk_positive_squared",
         "top1_top2_margin",
         "entropy",
         "boundary_crossing_topk",
@@ -274,6 +287,9 @@ def error_risk_metrics(
         adverse_shift = top_delta[:, 1:] - top_delta[:, :1]
         normalized_adverse = adverse_shift / (margins + margin_tau)
         normalized_squared = adverse_shift.square() / (margins.square() + margin_tau**2)
+        normalized_positive_squared = (
+            F.relu(adverse_shift).square() / (margins.square() + margin_tau**2)
+        )
 
         activation_projection = error @ activation_basis.float()
         fisher_projection = error @ global_fisher_basis.float()
@@ -291,6 +307,7 @@ def error_risk_metrics(
         rows["top1_top2_squared"].append(normalized_squared[:, 0])
         rows["topk_adverse"].append(normalized_adverse.max(dim=-1).values)
         rows["topk_squared"].append(normalized_squared.max(dim=-1).values)
+        rows["topk_positive_squared"].append(normalized_positive_squared.max(dim=-1).values)
         rows["top1_top2_margin"].append(margins[:, 0])
         rows["entropy"].append(-(probabilities * logp).sum(dim=-1))
         rows["boundary_crossing_topk"].append(normalized_adverse.max(dim=-1).values.ge(1))
@@ -306,6 +323,7 @@ def error_risk_metrics(
         "top1_top2_squared",
         "topk_adverse",
         "topk_squared",
+        "topk_positive_squared",
     ]
     prediction = {
         name: {

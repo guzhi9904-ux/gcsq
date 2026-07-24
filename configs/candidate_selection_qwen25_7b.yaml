@@ -1,0 +1,65 @@
+run:
+  name: qwen25_7b_w4_candidate_selection_seed17
+  evidence_level: pilot
+  seed: 17
+  output_root: results
+
+model:
+  id: models/qwen2/qwen-2.5-instruct-7b
+  local_files_only: true
+  device: cuda
+  dtype: bfloat16
+
+# Candidate scores may use only these prompt chunks.
+calibration:
+  source: text_file
+  path: data/wikitext2_train.txt
+  chunk_chars: 4000
+  skip_prompts: 0
+  max_prompts: 4
+  max_length: 512
+  max_hidden_tokens: 1024
+
+# These non-overlapping chunks are never used to select a candidate.
+test_data:
+  source: text_file
+  path: data/wikitext2_train.txt
+  chunk_chars: 4000
+  skip_prompts: 4
+  max_prompts: 4
+  max_length: 512
+  max_hidden_tokens: 1024
+
+quantization:
+  bits: 4
+  group_size: 128
+  target_layers: [0, 14, -1]
+  clip_ratios: [0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00]
+  baseline_clip_ratio: 1.00
+  module_name_filters: []
+
+predictors:
+  rank_ratio: 0.10
+  gram_chunk_rows: 1024
+  global_fisher_top_tokens: 16
+  global_fisher_samples_per_token: 1
+  boundary_top_k: 16
+  margin_tau: 0.10
+
+selection:
+  cvar_fraction: 0.10
+  joint_fisher_weight: 1.0
+  joint_boundary_weight: 1.0
+  primary_selector: joint_fisher_boundary
+  comparator_selectors:
+    - hidden_mse
+    - local_fisher
+
+evaluation:
+  logit_chunk_tokens: 8
+
+gates:
+  minimum_relative_flip_reduction: 0.15
+  maximum_relative_kl_increase: 0.02
+  minimum_oracle_relative_flip_reduction: 0.15
+  minimum_passed_layers: 2

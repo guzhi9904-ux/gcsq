@@ -27,6 +27,14 @@ from run_rtn_boundary_probe import (  # noqa: E402
     spearman_correlation,
     temporarily_quantized_block,
 )
+from run_candidate_selection import (  # noqa: E402
+    add_joint_scores,
+    analyze_layer_candidates,
+    select_candidate,
+    upper_tail_mean,
+    validate_disjoint_data_configs,
+    wilson_interval,
+)
 
 
 class ProbeMathTests(unittest.TestCase):
@@ -95,6 +103,17 @@ class ProbeMathTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(quantized).all())
         self.assertLess(report["weight_mse"], 0.02)
 
+        clipped, clipped_report = rtn_quantize_weight(
+            weight,
+            bits=4,
+            group_size=3,
+            clip_ratio=0.5,
+        )
+        self.assertEqual(clipped_report["clip_ratio"], 0.5)
+        self.assertLessEqual(float(clipped[0, :3].abs().max()), 0.5 + 1e-6)
+        with self.assertRaises(ValueError):
+            rtn_quantize_weight(weight, bits=4, group_size=3, clip_ratio=0)
+
     def test_temporary_quantization_restores_weights(self) -> None:
         torch.manual_seed(13)
         block = torch.nn.Sequential(torch.nn.Linear(6, 5), torch.nn.ReLU(), torch.nn.Linear(5, 4))
@@ -135,6 +154,132 @@ class ProbeMathTests(unittest.TestCase):
         self.assertEqual(rows["flip"], [True, False])
         self.assertTrue(rows["boundary_crossing_topk"][0])
         self.assertFalse(rows["boundary_crossing_topk"][1])
+
+    def test_one_sided_boundary_ignores_safe_direction(self) -> None:
+        weight = torch.eye(2)
+        reference = torch.tensor([[1.0, 0.0], [0.8, 0.0]])
+        safer = torch.tensor([[1.2, -0.1], [1.0, -0.1]])
+        basis = torch.eye(2)
+        _, rows = error_risk_metrics(
+            reference,
+            safer,
+            weight,
+            basis,
+            basis,
+            torch.ones(2),
+            top_k=2,
+            margin_tau=1e-4,
+            chunk_tokens=1,
+        )
+        self.assertEqual(rows["topk_positive_squared"], [0.0, 0.0])
+
+    def test_candidate_selection_helpers(self) -> None:
+        self.assertAlmostEqual(upper_tail_mean([1.0, 2.0, 3.0, 4.0], 0.5), 3.5)
+        low, high = wilson_interval(5, 10)
+        self.assertLess(low, 0.5)
+        self.assertGreater(high, 0.5)
+        candidates = [
+            {
+                "clip_ratio": 0.8,
+                "calibration_scores": {
+                    "weight_mse": 2.0,
+                    "local_fisher": 1.0,
+                    "boundary_cvar": 3.0,
+                },
+            },
+            {
+                "clip_ratio": 1.0,
+                "calibration_scores": {
+                    "weight_mse": 1.0,
+                    "local_fisher": 3.0,
+                    "boundary_cvar": 1.0,
+                },
+            },
+        ]
+        add_joint_scores(candidates, fisher_weight=1.0, boundary_weight=2.0)
+        self.assertEqual(select_candidate(candidates, "weight_mse")["clip_ratio"], 1.0)
+        self.assertEqual(
+            select_candidate(candidates, "joint_fisher_boundary")["clip_ratio"],
+            1.0,
+        )
+        validate_disjoint_data_configs(
+            {
+                "source": "text_file",
+                "path": "same.txt",
+                "chunk_chars": 100,
+                "skip_prompts": 0,
+                "max_prompts": 4,
+            },
+            {
+                "source": "text_file",
+                "path": "same.txt",
+                "chunk_chars": 100,
+                "skip_prompts": 4,
+                "max_prompts": 4,
+            },
+        )
+        with self.assertRaises(ValueError):
+            validate_disjoint_data_configs(
+                {
+                    "source": "text_file",
+                    "path": "same.txt",
+                    "chunk_chars": 100,
+                    "skip_prompts": 0,
+                    "max_prompts": 4,
+                },
+                {
+                    "source": "text_file",
+                    "path": "same.txt",
+                    "chunk_chars": 100,
+                    "skip_prompts": 3,
+                    "max_prompts": 4,
+                },
+            )
+
+    def test_candidate_actionability_gate(self) -> None:
+        def row(
+            ratio: float,
+            weight: float,
+            hidden: float,
+            fisher: float,
+            boundary: float,
+            joint: float,
+            flip: float,
+            kl: float,
+        ) -> dict:
+            return {
+                "clip_ratio": ratio,
+                "calibration_scores": {
+                    "weight_mse": weight,
+                    "hidden_mse": hidden,
+                    "logit_mse": hidden,
+                    "global_fisher": fisher,
+                    "local_fisher": fisher,
+                    "boundary_mean": boundary,
+                    "boundary_cvar": boundary,
+                    "joint_fisher_boundary": joint,
+                },
+                "test": {"token_flip_rate": flip, "kl_mean": kl},
+            }
+
+        candidates = [
+            row(0.8, 3.0, 3.0, 3.0, 1.0, 0.0, 0.05, 0.99),
+            row(0.9, 2.0, 1.0, 2.0, 2.0, 1.0, 0.08, 0.98),
+            row(1.0, 1.0, 2.0, 1.0, 3.0, 2.0, 0.10, 1.00),
+        ]
+        analysis = analyze_layer_candidates(
+            layer_index=3,
+            candidates=candidates,
+            baseline_clip_ratio=1.0,
+            primary_selector="joint_fisher_boundary",
+            comparator_selectors=["hidden_mse", "local_fisher"],
+            gate_config={
+                "minimum_relative_flip_reduction": 0.15,
+                "maximum_relative_kl_increase": 0.02,
+            },
+        )
+        self.assertTrue(analysis["gate"]["passed"])
+        self.assertEqual(analysis["gate"]["primary_selected_clip_ratio"], 0.8)
 
     def test_layer_index_resolution(self) -> None:
         self.assertEqual(resolve_layer_indices([0, 2, -1], 4), [0, 2, 3])

@@ -143,6 +143,33 @@ The main files are `summary.md`, `results.json`, and
 `per_token_scores.json`. Send back `summary.md` and the `go_no_go` section from
 `results.json` for review.
 
+## Run the calibration-to-test candidate selector
+
+After the real-W4 mechanism probe reports GO:
+
+```bash
+conda activate gcsq
+cd /path/to/gcsq
+bash scripts/run_candidate_selection_qwen25_7b.sh 2>&1 \
+  | tee candidate_selection_qwen7b.log
+```
+
+The default actionability pilot evaluates 21 candidates: seven clipping ratios
+for each of blocks 0, 14, and 27. Every candidate runs on both calibration and
+held-out prompt chunks, so it is intentionally slower than the previous
+three-candidate mechanism probe. It loads the 7B model only once and restores
+the BF16 block after every candidate.
+
+Results are written under:
+
+```text
+results/<timestamp>_qwen25_7b_w4_candidate_selection_seed17/
+```
+
+Send back `summary.md` and the `go_no_go` object from `results.json`. A GO means
+the calibration-only selector generalized to held-out data; it does not yet
+establish all-layer or trajectory-level gains.
+
 ## Important scope
 
 The first runner measures BF16 hidden-space geometry and perturbation
