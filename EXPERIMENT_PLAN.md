@@ -112,6 +112,20 @@ Start with the last block. Capture the induced final hidden error and compare:
 - error energy in each candidate subspace;
 - oracle error shaping at a matched byte budget.
 
+Because Stage 1 rejected the globally fixed Fisher/margin projector on
+Qwen2.5-7B, Stage 2 also tests a narrower contextual-risk pivot:
+
+- symmetric group-wise RTN W4, one decoder block at a time;
+- held-out teacher-forced tokens;
+- exact token-local softmax Fisher quadratic;
+- margin-normalized top-1/top-2 and top-k adverse boundary displacement;
+- predictor correlation with exact KL and AUROC/AUPRC for token flips.
+
+The pivot passes its mechanism gate only when a boundary score improves
+Spearman correlation over hidden MSE by at least 0.15 and token-flip AUROC over
+the global Fisher predictor by at least 0.10 on all three pre-registered
+early/middle/final blocks.
+
 ### Stage 3 — matched-budget quantization
 
 The primary comparison must count:

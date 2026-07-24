@@ -18,6 +18,15 @@ from run_subspace_probe import (  # noqa: E402
     sample_eigenspace,
     softmax_kl_quadratic,
 )
+from run_rtn_boundary_probe import (  # noqa: E402
+    binary_auprc,
+    binary_auroc,
+    error_risk_metrics,
+    resolve_layer_indices,
+    rtn_quantize_weight,
+    spearman_correlation,
+    temporarily_quantized_block,
+)
 
 
 class ProbeMathTests(unittest.TestCase):
@@ -73,6 +82,64 @@ class ProbeMathTests(unittest.TestCase):
         self.assertEqual(fisher.shape, (14, 5))
         self.assertEqual(margin.shape, (14, 5))
         self.assertEqual(metadata["margin_competitors"], 2)
+
+    def test_groupwise_rtn_quantization(self) -> None:
+        weight = torch.tensor(
+            [[-1.0, -0.4, 0.0, 0.6, 1.0], [0.0, 0.0, 0.0, -2.0, 2.0]]
+        )
+        quantized, report = rtn_quantize_weight(weight, bits=4, group_size=3)
+        self.assertEqual(quantized.shape, weight.shape)
+        self.assertEqual(report["qmin"], -8)
+        self.assertEqual(report["qmax"], 7)
+        self.assertEqual(report["groups"], 4)
+        self.assertTrue(torch.isfinite(quantized).all())
+        self.assertLess(report["weight_mse"], 0.02)
+
+    def test_temporary_quantization_restores_weights(self) -> None:
+        torch.manual_seed(13)
+        block = torch.nn.Sequential(torch.nn.Linear(6, 5), torch.nn.ReLU(), torch.nn.Linear(5, 4))
+        linears = [module for module in block if isinstance(module, torch.nn.Linear)]
+        originals = [module.weight.detach().clone() for module in linears]
+        with temporarily_quantized_block(block, bits=4, group_size=3, module_name_filters=[]) as report:
+            self.assertEqual(report["module_count"], 2)
+            self.assertTrue(
+                any(not torch.equal(module.weight, original) for module, original in zip(linears, originals))
+            )
+        for module, original in zip(linears, originals):
+            torch.testing.assert_close(module.weight, original, rtol=0, atol=0)
+
+    def test_ranking_metrics(self) -> None:
+        scores = torch.tensor([0.1, 0.4, 0.2, 0.3])
+        labels = torch.tensor([0, 1, 0, 1], dtype=torch.bool)
+        self.assertAlmostEqual(spearman_correlation(scores, scores), 1.0)
+        self.assertAlmostEqual(binary_auroc(scores, labels), 1.0)
+        self.assertAlmostEqual(binary_auprc(scores, labels), 1.0)
+
+    def test_boundary_metric_detects_margin_crossing(self) -> None:
+        weight = torch.tensor([[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]])
+        reference = torch.tensor([[1.0, 0.0], [0.8, 0.0]])
+        candidate = torch.tensor([[0.0, 1.2], [0.7, 0.1]])
+        coordinate_basis = torch.eye(2)
+        metrics, rows = error_risk_metrics(
+            reference,
+            candidate,
+            weight,
+            coordinate_basis,
+            coordinate_basis,
+            torch.ones(2),
+            top_k=3,
+            margin_tau=1e-4,
+            chunk_tokens=1,
+        )
+        self.assertEqual(metrics["token_count"], 2)
+        self.assertEqual(rows["flip"], [True, False])
+        self.assertTrue(rows["boundary_crossing_topk"][0])
+        self.assertFalse(rows["boundary_crossing_topk"][1])
+
+    def test_layer_index_resolution(self) -> None:
+        self.assertEqual(resolve_layer_indices([0, 2, -1], 4), [0, 2, 3])
+        with self.assertRaises(ValueError):
+            resolve_layer_indices([4], 4)
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 accelerate>=0.30
 datasets>=2.19
-huggingface_hub>=0.24
+huggingface_hub>=0.24,<1.0
 PyYAML>=6.0
 safetensors>=0.4
 transformers>=4.45,<5

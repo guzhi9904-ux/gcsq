@@ -107,8 +107,45 @@ Each run is written to a new timestamped directory under `results/`.
 The wrapper first checks the model files, calibration file, CUDA availability,
 and visible GPU memory.
 
+## Run the real RTN W4 boundary-risk probe
+
+After the existing subspace pilot completes:
+
+```bash
+tmux new -s gcsq-rtn
+conda activate gcsq
+cd /path/to/gcsq
+bash scripts/run_rtn_boundary_qwen25_7b.sh 2>&1 | tee rtn_boundary_qwen7b.log
+```
+
+Detach from tmux with `Ctrl-b`, then `d`. Reattach with:
+
+```bash
+tmux attach -t gcsq-rtn
+```
+
+The default probe:
+
+- uses non-overlapping WikiText chunks for calibration and evaluation;
+- quantizes blocks 0, 14, and 27 one at a time;
+- applies symmetric group-wise RTN W4 with group size 128 to every Linear in
+  the selected block;
+- restores the original BF16 block before moving to the next block;
+- evaluates 512 held-out tokens with exact full-vocabulary output metrics.
+
+Output appears under:
+
+```text
+results/<timestamp>_qwen25_7b_rtn_w4_boundary_probe/
+```
+
+The main files are `summary.md`, `results.json`, and
+`per_token_scores.json`. Send back `summary.md` and the `go_no_go` section from
+`results.json` for review.
+
 ## Important scope
 
-This pilot measures FP16 hidden-space geometry and perturbation sensitivity. It
-does not run RTN, GPTQ, AWQ, or any real W4 quantizer. Real RTN W4A16 should be
-implemented only after the pre-registered stability gates pass.
+The first runner measures BF16 hidden-space geometry and perturbation
+sensitivity. The second runner uses real RTN fake-quantized W4 weights, but only
+one block at a time under teacher forcing. It is designed to validate the
+boundary-risk mechanism before implementing a complete all-layer quantizer.

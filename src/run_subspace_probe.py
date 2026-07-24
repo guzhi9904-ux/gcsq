@@ -40,14 +40,15 @@ SMOKE_PROMPTS = [
 
 def load_calibration_prompts(calibration_config: dict[str, Any]) -> list[str]:
     source = calibration_config.get("source", "builtin_smoke_prompts")
+    skip_prompts = int(calibration_config.get("skip_prompts", 0))
+    max_prompts = int(calibration_config.get("max_prompts", 64))
     if source == "builtin_smoke_prompts":
-        return SMOKE_PROMPTS
+        return SMOKE_PROMPTS[skip_prompts : skip_prompts + max_prompts]
     if source == "text_file":
         path = Path(calibration_config["path"])
         text = path.read_text(encoding="utf-8", errors="replace")
         compact = "\n".join(line.strip() for line in text.splitlines() if line.strip())
         chunk_chars = int(calibration_config.get("chunk_chars", 1200))
-        max_prompts = int(calibration_config.get("max_prompts", 64))
         prompts = [
             compact[start : start + chunk_chars]
             for start in range(0, len(compact), chunk_chars)
@@ -55,7 +56,13 @@ def load_calibration_prompts(calibration_config: dict[str, Any]) -> list[str]:
         ]
         if not prompts:
             raise ValueError(f"No non-empty calibration text found in {path}")
-        return prompts[:max_prompts]
+        selected = prompts[skip_prompts : skip_prompts + max_prompts]
+        if not selected:
+            raise ValueError(
+                f"No prompts remain after skip_prompts={skip_prompts}; "
+                f"only {len(prompts)} chunks were available from {path}"
+            )
+        return selected
     raise ValueError(f"Unsupported calibration source: {source}")
 
 

@@ -2,8 +2,9 @@
 set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+active_env="${CONDA_DEFAULT_ENV:-}"
 
-if [[ "${CONDA_DEFAULT_ENV:-}" != "gcsq" ]]; then
+if [[ "$(basename "${active_env}")" != "gcsq" ]]; then
   echo "Expected the Conda environment 'gcsq' to be active."
   echo "Run: conda activate gcsq"
   exit 2
