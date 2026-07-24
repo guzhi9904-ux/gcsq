@@ -146,6 +146,31 @@ Proceed to a layer-local scale/rounding optimizer only if the primary selector:
 - beats hidden-MSE and local-Fisher candidate selection on flip rate;
 - passes on at least two of the three registered blocks.
 
+### Stage 2C - greedy trajectory relevance
+
+The candidate-selection pilot found useful clipping headroom only in the final
+block. Before developing boundary-aware rounding, test whether the observed
+teacher-forced flip reduction preserves actual greedy prefixes.
+
+Freeze the three registered Layer-27 candidates from Stage 2B:
+
+- clip ratio `1.00`: standard RTN;
+- clip ratio `0.95`: local-Fisher selection;
+- clip ratio `0.90`: boundary/global-Fisher selection.
+
+Generate from 64 held-out prompts with `do_sample=false` for at most 64 new
+tokens. Compare each continuation with the FP greedy continuation using:
+
+- first-divergence position and protected-prefix length;
+- exact-sequence and first-token agreement;
+- prefix survival at 1, 4, 8, 16, 32, and 64 tokens;
+- prompt-paired bootstrap confidence intervals.
+
+Proceed to trajectory-aware rounding only if the ratio-0.90 candidate improves
+mean protected-prefix length by at least 20% over RTN and 5% over the
+local-Fisher candidate, improves Prefix@32 by at least five percentage points
+over RTN, and both paired mean-prefix confidence intervals exclude zero.
+
 ### Stage 3 — matched-budget quantization
 
 The primary comparison must count:

@@ -28,7 +28,7 @@ def main() -> None:
     if not any(model_path.glob("*.safetensors")) and not any(model_path.glob("*.bin")):
         missing.append(f"model weight files under {model_path}")
     data_paths = []
-    for section in ("calibration", "evaluation_data", "test_data"):
+    for section in ("calibration", "evaluation_data", "test_data", "trajectory_data"):
         data_config = config.get(section, {})
         if data_config.get("source") != "text_file":
             continue

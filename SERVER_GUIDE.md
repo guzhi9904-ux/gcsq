@@ -170,6 +170,30 @@ Send back `summary.md` and the `go_no_go` object from `results.json`. A GO means
 the calibration-only selector generalized to held-out data; it does not yet
 establish all-layer or trajectory-level gains.
 
+## Run the Layer-27 greedy trajectory gate
+
+After reviewing the candidate-selection result:
+
+```bash
+conda activate gcsq
+cd /path/to/gcsq
+bash scripts/run_trajectory_relevance_qwen25_7b.sh 2>&1 \
+  | tee trajectory_relevance_qwen7b.log
+```
+
+The runner generates one FP reference plus three Layer-27 W4 variants for 64
+held-out prompts, using greedy decoding and at most 64 new tokens. It is a
+generation workload rather than a teacher-forced forward pass, so use tmux and
+expect it to run longer than the original mechanism probe.
+
+Results appear under:
+
+```text
+results/<timestamp>_qwen25_7b_layer27_trajectory_relevance/
+```
+
+Send back `summary.md` and `go_no_go` from `results.json`.
+
 ## Important scope
 
 The first runner measures BF16 hidden-space geometry and perturbation

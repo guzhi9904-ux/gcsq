@@ -25,6 +25,7 @@ that result persists at the target scale.
 - `src/run_subspace_probe.py`: subspace spectroscopy runner.
 - `src/run_rtn_boundary_probe.py`: one-block-at-a-time real RTN W4 mechanism probe.
 - `src/run_candidate_selection.py`: calibration-to-test W4 candidate selector.
+- `src/run_trajectory_relevance.py`: greedy first-divergence relevance test.
 - `tests/test_probe_math.py`: mathematical and implementation checks.
 
 ## Quick start on a Linux server
@@ -48,6 +49,14 @@ If that mechanism gate passes, run:
 ```bash
 bash scripts/run_candidate_selection_qwen25_7b.sh 2>&1 \
   | tee candidate_selection_qwen7b.log
+```
+
+The final pivot gate compares the registered Layer-27 candidates on real greedy
+rollouts:
+
+```bash
+bash scripts/run_trajectory_relevance_qwen25_7b.sh 2>&1 \
+  | tee trajectory_relevance_qwen7b.log
 ```
 
 The server profile is Python 3.11, PyTorch 2.8.0, and CUDA 12.6. The lightweight
@@ -115,3 +124,15 @@ held-out oracle is reported only to measure candidate-family headroom and is
 never used as a deployable selector. This stage tests whether boundary
 information is actionable; it is not yet the final efficient trajectory-aware
 quantizer.
+
+## What the trajectory-relevance probe computes
+
+The probe freezes the three Layer-27 clipping candidates already selected by
+the prior experiment: RTN 1.00, local-Fisher 0.95, and boundary/global-Fisher
+0.90. It generates greedy continuations from 64 new prompts and compares each
+W4 continuation with the FP continuation.
+
+It reports the protected prefix before first divergence, exact and first-token
+agreement, Prefix@1/4/8/16/32/64, and paired bootstrap confidence intervals.
+This is the final gate before trajectory-aware rounding. It measures exact
+trajectory preservation, not semantic answer quality.

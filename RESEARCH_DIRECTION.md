@@ -115,3 +115,18 @@ Clipping selection is not the proposed paper method. A successful actionability
 gate only justifies replacing full candidate forwards with a layer-local
 gradient surrogate and expanding the search variables to per-linear scale and
 rounding.
+
+## Final trajectory relevance gate
+
+The first candidate-selection split produced meaningful held-out headroom only
+for Layer 27. Ratio 0.90 reduced teacher-forced flips relative to RTN, but global
+Fisher selected the same candidate and local Fisher selected ratio 0.95 with a
+competitive KL/flip trade-off. Therefore boundary-aware PTQ is not yet
+justified.
+
+The final pivot gate holds these ratios fixed and compares their greedy
+continuations with FP. The method direction continues only if the
+boundary-selected ratio preserves significantly longer exact prefixes than
+both RTN and the local-Fisher candidate under prompt-paired bootstrap. Failure
+means token-level post-hoc boundary predictiveness did not translate into a
+distinct trajectory-preservation advantage.

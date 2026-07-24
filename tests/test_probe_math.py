@@ -35,6 +35,13 @@ from run_candidate_selection import (  # noqa: E402
     validate_disjoint_data_configs,
     wilson_interval,
 )
+from run_trajectory_relevance import (  # noqa: E402
+    apply_trajectory_gate,
+    paired_bootstrap_mean_difference,
+    summarize_trajectories,
+    trajectory_pair_metrics,
+    trim_at_eos,
+)
 
 
 class ProbeMathTests(unittest.TestCase):
@@ -280,6 +287,51 @@ class ProbeMathTests(unittest.TestCase):
         )
         self.assertTrue(analysis["gate"]["passed"])
         self.assertEqual(analysis["gate"]["primary_selected_clip_ratio"], 0.8)
+
+    def test_trajectory_metrics_and_eos_trimming(self) -> None:
+        self.assertEqual(trim_at_eos([1, 2, 9, 9], {9}), [1, 2, 9])
+        thresholds = [1, 2, 4]
+        exact = trajectory_pair_metrics([1, 2, 9], [1, 2, 9], 4, thresholds)
+        diverged = trajectory_pair_metrics([1, 2, 3, 4], [1, 2, 8, 4], 4, thresholds)
+        self.assertEqual(exact["survival_length"], 4)
+        self.assertFalse(exact["divergence_observed"])
+        self.assertEqual(diverged["first_divergence_position"], 2)
+        self.assertEqual(diverged["survival_length"], 2)
+        summary = summarize_trajectories([exact, diverged], thresholds)
+        self.assertEqual(summary["mean_survival_length"], 3.0)
+        self.assertEqual(summary["prefix_survival_rate"]["4"], 0.5)
+
+    def test_paired_trajectory_bootstrap_and_gate(self) -> None:
+        bootstrap = paired_bootstrap_mean_difference(
+            primary=[8.0, 8.0, 8.0, 8.0],
+            baseline=[4.0, 4.0, 4.0, 4.0],
+            repeats=100,
+            seed=5,
+        )
+        self.assertEqual(bootstrap["mean_difference"], 4.0)
+        self.assertEqual(bootstrap["ci95_low"], 4.0)
+        comparison_rtn = {
+            "mean_survival_relative_improvement": 0.5,
+            "survival_length_paired_bootstrap": {"ci95_low": 2.0},
+            "prefix_survival_rate_gain": 0.2,
+        }
+        comparison_fisher = {
+            "mean_survival_relative_improvement": 0.1,
+            "survival_length_paired_bootstrap": {"ci95_low": 0.5},
+            "prefix_survival_rate_gain": 0.1,
+        }
+        gate = apply_trajectory_gate(
+            comparison_rtn,
+            comparison_fisher,
+            {
+                "minimum_mean_survival_relative_improvement_vs_rtn": 0.2,
+                "minimum_prefix_rate_gain_vs_rtn": 0.05,
+                "require_positive_bootstrap_ci_vs_rtn": True,
+                "minimum_mean_survival_relative_improvement_vs_fisher": 0.05,
+                "require_positive_bootstrap_ci_vs_fisher": True,
+            },
+        )
+        self.assertEqual(gate["decision"], "GO")
 
     def test_layer_index_resolution(self) -> None:
         self.assertEqual(resolve_layer_indices([0, 2, -1], 4), [0, 2, 3])
