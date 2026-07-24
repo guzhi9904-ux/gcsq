@@ -1,0 +1,55 @@
+run:
+  name: qwen25_7b_layer27_trajectory_relevance
+  evidence_level: pilot
+  seed: 17
+  output_root: results
+
+model:
+  id: models/qwen2/qwen-2.5-instruct-7b
+  local_files_only: true
+  device: cuda
+  dtype: bfloat16
+
+# Starts after the 8 x 4000-character chunks used by the candidate experiment.
+trajectory_data:
+  source: text_file
+  path: data/wikitext2_train.txt
+  chunk_chars: 1000
+  skip_prompts: 32
+  max_prompts: 64
+  prompt_prefix: "Continue the following text naturally:\n\n"
+  apply_chat_template: true
+
+generation:
+  max_input_length: 256
+  max_new_tokens: 64
+  batch_size: 4
+  prefix_thresholds: [1, 4, 8, 16, 32, 64]
+
+quantization:
+  bits: 4
+  group_size: 128
+  target_layer: -1
+  module_name_filters: []
+
+variants:
+  - name: rtn_clip_1p00
+    role: rtn
+    clip_ratio: 1.00
+  - name: local_fisher_clip_0p95
+    role: fisher
+    clip_ratio: 0.95
+  - name: boundary_clip_0p90
+    role: boundary
+    clip_ratio: 0.90
+
+statistics:
+  bootstrap_repeats: 5000
+  comparison_prefix_threshold: 32
+
+gates:
+  minimum_mean_survival_relative_improvement_vs_rtn: 0.20
+  minimum_prefix_rate_gain_vs_rtn: 0.05
+  require_positive_bootstrap_ci_vs_rtn: true
+  minimum_mean_survival_relative_improvement_vs_fisher: 0.05
+  require_positive_bootstrap_ci_vs_fisher: true

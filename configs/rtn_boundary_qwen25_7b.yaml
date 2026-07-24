@@ -1,0 +1,56 @@
+run:
+  name: qwen25_7b_rtn_w4_boundary_probe
+  evidence_level: pilot
+  seed: 17
+  output_root: results
+
+model:
+  id: models/qwen2/qwen-2.5-instruct-7b
+  local_files_only: true
+  device: cuda
+  dtype: bfloat16
+
+# Calibration and evaluation use non-overlapping WikiText chunks.
+calibration:
+  source: text_file
+  path: data/wikitext2_train.txt
+  chunk_chars: 4000
+  skip_prompts: 0
+  max_prompts: 8
+  max_length: 512
+  max_hidden_tokens: 2048
+
+evaluation_data:
+  source: text_file
+  path: data/wikitext2_train.txt
+  chunk_chars: 4000
+  skip_prompts: 8
+  max_prompts: 4
+  max_length: 512
+  max_hidden_tokens: 512
+
+quantization:
+  method: rtn
+  bits: 4
+  group_size: 128
+  # Qwen2.5-7B has 28 blocks: early, middle, and final.
+  target_layers: [0, 14, -1]
+  # Empty means every torch.nn.Linear in the selected block.
+  module_name_filters: []
+
+predictors:
+  rank_ratio: 0.10
+  gram_chunk_rows: 1024
+  global_fisher_top_tokens: 16
+  global_fisher_samples_per_token: 1
+  boundary_top_k: 16
+  margin_tau: 0.10
+
+evaluation:
+  logit_chunk_tokens: 8
+  save_per_token_scores: true
+
+gates:
+  minimum_spearman_gain_over_hidden_mse: 0.15
+  minimum_auroc_gain_over_global_fisher: 0.10
+  minimum_passed_layers: 3

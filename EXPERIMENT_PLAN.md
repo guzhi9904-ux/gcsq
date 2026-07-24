@@ -112,6 +112,65 @@ Start with the last block. Capture the induced final hidden error and compare:
 - error energy in each candidate subspace;
 - oracle error shaping at a matched byte budget.
 
+Because Stage 1 rejected the globally fixed Fisher/margin projector on
+Qwen2.5-7B, Stage 2 also tests a narrower contextual-risk pivot:
+
+- symmetric group-wise RTN W4, one decoder block at a time;
+- held-out teacher-forced tokens;
+- exact token-local softmax Fisher quadratic;
+- margin-normalized top-1/top-2 and top-k adverse boundary displacement;
+- predictor correlation with exact KL and AUROC/AUPRC for token flips.
+
+The pivot passes its mechanism gate only when a boundary score improves
+Spearman correlation over hidden MSE by at least 0.15 and token-flip AUROC over
+the global Fisher predictor by at least 0.10 on all three pre-registered
+early/middle/final blocks.
+
+### Stage 2B - prospective W4 candidate selection
+
+The mechanism score must next make a calibration-only choice that generalizes
+to non-overlapping test data. For each early/middle/final block, construct
+equal-cost symmetric RTN W4 candidates with clipping ratios
+`[0.70, 0.75, 0.80, 0.85, 0.90, 0.95, 1.00]`.
+
+Compare selectors based on weight/hidden/logit MSE, exact local Fisher, mean
+one-sided boundary risk, top-10% boundary CVaR, and normalized
+Fisher-plus-boundary risk. The primary selector and its weights are registered
+before test evaluation. Report a held-out oracle only to quantify candidate
+headroom.
+
+Proceed to a layer-local scale/rounding optimizer only if the primary selector:
+
+- reduces held-out token flips by at least 15% relative to clip-ratio-1 RTN;
+- increases held-out KL by no more than 2%;
+- beats hidden-MSE and local-Fisher candidate selection on flip rate;
+- passes on at least two of the three registered blocks.
+
+### Stage 2C - greedy trajectory relevance
+
+The candidate-selection pilot found useful clipping headroom only in the final
+block. Before developing boundary-aware rounding, test whether the observed
+teacher-forced flip reduction preserves actual greedy prefixes.
+
+Freeze the three registered Layer-27 candidates from Stage 2B:
+
+- clip ratio `1.00`: standard RTN;
+- clip ratio `0.95`: local-Fisher selection;
+- clip ratio `0.90`: boundary/global-Fisher selection.
+
+Generate from 64 held-out prompts with `do_sample=false` for at most 64 new
+tokens. Compare each continuation with the FP greedy continuation using:
+
+- first-divergence position and protected-prefix length;
+- exact-sequence and first-token agreement;
+- prefix survival at 1, 4, 8, 16, 32, and 64 tokens;
+- prompt-paired bootstrap confidence intervals.
+
+Proceed to trajectory-aware rounding only if the ratio-0.90 candidate improves
+mean protected-prefix length by at least 20% over RTN and 5% over the
+local-Fisher candidate, improves Prefix@32 by at least five percentage points
+over RTN, and both paired mean-prefix confidence intervals exclude zero.
+
 ### Stage 3 — matched-budget quantization
 
 The primary comparison must count:
